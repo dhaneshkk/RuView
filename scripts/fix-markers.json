@@ -59,7 +59,7 @@
       ],
       "require": ["15.0f", "EDGE_FALL_CONSEC_MIN", "EDGE_FALL_COOLDOWN_MS"],
       "forbid": ["/fall_thresh\\s*=\\s*2\\.0f\\b/"],
-      "rationale": "Default fall_thresh of 2.0 rad/s2 caused alert storms (false positives). 15.0 with a 3-consecutive-frame debounce + 5 s cooldown verified 0 false alerts in 600 frames on COM7.",
+      "rationale": "Default fall_thresh of 2.0 rad/s2 caused alert storms (false positives). 15.0 is above the 2*pi maximum of the metric, so the alert is off by default; the 0 false alerts in 600 frames on COM7 are explained by that, not by detection quality. Lower it only with labelled fall and non-fall recordings.",
       "ref": "https://github.com/ruvnet/RuView/issues/263"
     },
     {

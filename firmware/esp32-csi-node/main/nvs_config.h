@@ -43,7 +43,7 @@ typedef struct {
     /* ADR-039: Edge intelligence configuration */
     uint8_t  edge_tier;                       /**< Processing tier (0=raw, 1=basic, 2=full). */
     float    presence_thresh;                 /**< Presence threshold (0 = auto-calibrate). */
-    float    fall_thresh;                     /**< Fall detection threshold (rad/s^2). */
+    float    fall_thresh;                     /**< Fall threshold (rad/frame^2; >= 2*pi = off). */
     uint16_t vital_window;                    /**< Phase history window for BPM. */
     uint16_t vital_interval_ms;              /**< Vitals packet interval (ms). */
     uint8_t  top_k_count;                    /**< Number of top subcarriers to track. */
