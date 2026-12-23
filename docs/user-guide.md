@@ -2160,7 +2160,7 @@ Key NVS settings for edge processing:
 |---------|---------|-----------------|
 | `edge_tier` | 0 | Processing tier (0=off, 1=stats, 2=vitals) |
 | `pres_thresh` | 50 | Sensitivity for presence detection (lower = more sensitive) |
-| `fall_thresh` | 15000 | Fall detection threshold in milli-units (15000 = 15.0 rad/s²). Normal walking is 2-5, real falls are 20+. Raise to reduce false positives. |
+| `fall_thresh` | 15000 | Fall threshold in milli-units of rad/frame². The metric cannot exceed 2π, so 6284 or more, including the default, turns the fall alert off. No value is validated against real falls; low values alarm on phase noise. |
 | `vital_win` | 300 | How many frames of phase history to keep for breathing/HR extraction |
 | `vital_int` | 1000 | How often to send a vitals packet, in milliseconds |
 | `subk_count` | 32 | Number of best subcarriers to keep (out of 56) |

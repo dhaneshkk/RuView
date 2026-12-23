@@ -273,7 +273,7 @@ _Static_assert(sizeof(edge_fused_vitals_pkt_t) == 48, "fused vitals must be 48 b
 typedef struct {
     uint8_t  tier;           /**< Processing tier: 0=raw, 1=basic, 2=full. */
     float    presence_thresh;/**< Presence detection threshold (0 = auto-calibrate). */
-    float    fall_thresh;    /**< Fall detection threshold (phase accel, rad/s^2). */
+    float    fall_thresh;    /**< Fall detection threshold (rad/frame^2; >= 2*pi = off, see fall_detect.h). */
     uint16_t vital_window;   /**< Phase history window for BPM estimation. */
     uint16_t vital_interval_ms; /**< Vitals packet send interval in ms. */
     uint8_t  top_k_count;    /**< Number of top subcarriers to track. */

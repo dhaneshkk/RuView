@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- **Fall detection states that it is off at the default threshold.** The metric
+  cannot reach the default `fall_thresh` of 15.0, so the alert could never fire.
+  The node now logs this at boot. Phase differences are wrapped correctly, and
+  a change of tracked subcarrier no longer counts as motion. The metric maximum
+  drops from 4π to 2π rad/frame², so custom thresholds from 6.284 to 12.566 are
+  now off too. SYNTHETIC tests only; not validated against real falls.
 - **Calibration can be promoted without `RUVIEW_INSTALLATION_ID` (#2622, #2642).**
   The server creates a private installation ID in its data directory when none
   is configured. The mDNS hostname does not change, and an ID file that cannot

@@ -19,6 +19,7 @@
  */
 
 #include "edge_processing.h"
+#include "fall_detect.h"
 #include "nvs_config.h"
 #include "csi_collector.h"  /* csi_collector_get_node_id() - defensive #390 */
 #include "mmwave_sensor.h"
@@ -379,16 +380,11 @@ static float    s_motion_energy;
 static float    s_presence_score;
 static bool     s_presence_detected;
 static uint8_t  s_presence_below_count;  /**< Consecutive frames below low thresh (issue #996). */
-static bool     s_fall_detected;
 static int8_t   s_latest_rssi;
 static uint32_t s_frame_count;
 
-/** Previous phase velocity for fall detection (acceleration). */
-static float s_prev_phase_velocity;
-
-/** Fall detection debounce state (issue #263). */
-static uint8_t  s_fall_consec_count;   /**< Consecutive frames above threshold. */
-static int64_t  s_fall_last_alert_us;  /**< Timestamp of last fall alert (debounce). */
+/** Fall detector history + debounce state (issue #263). */
+static fall_detect_t s_fall;
 
 /** Adaptive calibration state. */
 static bool     s_calibrated;
@@ -912,7 +908,7 @@ static void send_vitals_packet(void)
 
     pkt.flags = 0;
     if (s_presence_detected) pkt.flags |= 0x01;
-    if (s_fall_detected)     pkt.flags |= 0x02;
+    if (s_fall.detected)     pkt.flags |= 0x02;
     if (s_motion_energy > 0.01f) pkt.flags |= 0x04;
 
     pkt.breathing_rate = (uint16_t)(s_breathing_bpm * 100.0f);
@@ -1045,7 +1041,7 @@ static void send_feature_vector(void)
     if (pkt.features[5] > 1.0f) pkt.features[5] = 1.0f;
 
     /* Dim 6: Fall risk (0.0 or 1.0 based on recent detection) */
-    pkt.features[6] = s_fall_detected ? 1.0f : 0.0f;
+    pkt.features[6] = s_fall.detected ? 1.0f : 0.0f;
 
     /* Dim 7: RSSI normalized ((rssi + 100) / 100, 0-1 range) */
     pkt.features[7] = ((float)s_latest_rssi + 100.0f) / 100.0f;
@@ -1223,34 +1219,15 @@ static void process_frame(const edge_ring_slot_t *slot)
                                                s_presence_score, threshold,
                                                &s_presence_below_count);
 
-    /* --- Step 10: Fall detection (phase acceleration + debounce, issue #263) --- */
-    if (s_history_len >= 3) {
-        uint16_t i0 = (s_history_idx + EDGE_PHASE_HISTORY_LEN - 1) % EDGE_PHASE_HISTORY_LEN;
-        uint16_t i1 = (s_history_idx + EDGE_PHASE_HISTORY_LEN - 2) % EDGE_PHASE_HISTORY_LEN;
-        float velocity = s_phase_history[i0] - s_phase_history[i1];
-        float accel = fabsf(velocity - s_prev_phase_velocity);
-        s_prev_phase_velocity = velocity;
-
-        if (accel > s_cfg.fall_thresh) {
-            s_fall_consec_count++;
-        } else {
-            s_fall_consec_count = 0;
-        }
-
-        /* Require EDGE_FALL_CONSEC_MIN consecutive frames above threshold,
-         * plus a cooldown period to prevent alert storms. */
-        int64_t now_us = esp_timer_get_time();
-        int64_t cooldown_us = (int64_t)EDGE_FALL_COOLDOWN_MS * 1000;
-        if (s_fall_consec_count >= EDGE_FALL_CONSEC_MIN
-            && (now_us - s_fall_last_alert_us) >= cooldown_us)
-        {
-            s_fall_detected = true;
-            s_fall_last_alert_us = now_us;
-            s_fall_consec_count = 0;
-            ESP_LOGW(TAG, "Fall detected! accel=%.4f > thresh=%.4f (consec=%u)",
+    /* --- Step 10: Fall detection (phase jump + debounce, issue #263) --- */
+    {
+        float accel;
+        if (fall_detect_step(&s_fall, s_top_k[0], primary_phase, s_cfg.fall_thresh,
+                             EDGE_FALL_CONSEC_MIN,
+                             (int64_t)EDGE_FALL_COOLDOWN_MS * 1000,
+                             esp_timer_get_time(), &accel)) {
+            ESP_LOGW(TAG, "Fall detected! accel=%.4f > thresh=%.4f rad/frame^2 (consec=%u)",
                      accel, s_cfg.fall_thresh, EDGE_FALL_CONSEC_MIN);
-        } else if (s_fall_consec_count == 0) {
-            s_fall_detected = false;
         }
     }
 
@@ -1284,7 +1261,7 @@ static void process_frame(const edge_ring_slot_t *slot)
                      "fall=%s persons=%u frames=%lu drops=%lu",
                      s_breathing_bpm, s_heartrate_bpm, s_motion_energy,
                      s_presence_detected ? "YES" : "no",
-                     s_fall_detected ? "YES" : "no",
+                     s_fall.detected ? "YES" : "no",
                      (unsigned)s_latest_pkt.n_persons,
                      (unsigned long)s_frame_count,
                      (unsigned long)s_ring_drops);
@@ -1420,6 +1397,11 @@ esp_err_t edge_processing_init(const edge_config_t *cfg)
              s_cfg.tier, s_cfg.top_k_count,
              s_cfg.vital_interval_ms, s_cfg.presence_thresh);
 
+    if (!fall_detect_threshold_reachable(s_cfg.fall_thresh)) {
+        ESP_LOGW(TAG, "Fall detection INACTIVE: fall_thresh=%.3f, but the metric "
+                 "cannot exceed %.3f rad/frame^2", s_cfg.fall_thresh, FALL_ACCEL_MAX);
+    }
+
     /* Reset all state. */
     memset(&s_ring, 0, sizeof(s_ring));
     memset(s_subcarrier_var, 0, sizeof(s_subcarrier_var));
@@ -1434,16 +1416,13 @@ esp_err_t edge_processing_init(const edge_config_t *cfg)
     s_presence_score = 0.0f;
     s_presence_detected = false;
     s_presence_below_count = 0;
-    s_fall_detected = false;
+    memset(&s_fall, 0, sizeof(s_fall));
     s_latest_rssi = 0;
     s_frame_count = 0;
     s_sample_rate_hz = EDGE_CONFIGURED_SAMPLE_RATE_HZ;
     s_filter_design_fs = EDGE_CONFIGURED_SAMPLE_RATE_HZ;
     s_rate_window_start_us = 0;
     s_rate_window_intervals = 0;
-    s_prev_phase_velocity = 0.0f;
-    s_fall_consec_count = 0;
-    s_fall_last_alert_us = 0;
     s_last_vitals_send_us = 0;
     s_has_prev_iq = false;
     s_prev_iq_len = 0;

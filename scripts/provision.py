@@ -166,7 +166,7 @@ def main():
     parser.add_argument("--pres-thresh", type=float,
                         help="Presence detection threshold (0=auto-calibrate)")
     parser.add_argument("--fall-thresh", type=float,
-                        help="Fall detection threshold in rad/s^2 (default: 2.0)")
+                        help="Fall threshold in rad/frame^2 (default: 15.0; 6.284 or more = off)")
     parser.add_argument("--vital-window", type=int,
                         help="Phase history window for BPM estimation (32-256)")
     parser.add_argument("--vital-interval", type=int,

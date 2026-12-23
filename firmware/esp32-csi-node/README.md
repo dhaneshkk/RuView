@@ -758,7 +758,7 @@ an authenticated update.
 |-----|------|---------|-------------|
 | `edge_tier` | u8 | `2` | Processing tier: 0=raw, 1=basic DSP, 2=full pipeline |
 | `pres_thresh` | u16 | *auto* | Presence threshold (x1000). 0 = auto-calibrate from 60 s ambient |
-| `fall_thresh` | u16 | `2000` | Fall detection threshold (x1000). 2000 = 2.0 rad/s^2 |
+| `fall_thresh` | u16 | `15000` | Fall threshold (x1000), rad/frame^2. 6284 or more, including the default, turns the fall alert off. No value is validated against real falls |
 | `vital_win` | u16 | `256` | Phase history window depth (frames) |
 | `vital_int` | u16 | `1000` | Vitals packet send interval (ms) |
 | `subk_count` | u8 | `8` | Top-K subcarrier count for variance tracking |

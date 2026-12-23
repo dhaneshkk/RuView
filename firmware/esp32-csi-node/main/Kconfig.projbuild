@@ -126,10 +126,11 @@ menu "Edge Intelligence (ADR-039)"
         default 15000
         range 100 50000
         help
-            Phase acceleration threshold for fall detection.
-            Value is divided by 1000 to get rad/s². Default 15000 = 15.0 rad/s².
-            Raise to reduce false positives in high-traffic environments.
-            Normal walking produces accelerations of 2-5 rad/s².
+            Phase-jump threshold for fall detection, in rad/frame² after
+            dividing by 1000. The metric cannot exceed 2*pi, so any value of
+            6284 or more turns the fall alert OFF, including the default 15000.
+            No threshold has been validated against labelled falls. Low values
+            alarm on ordinary phase noise. Not a safety alarm.
             Stored as integer; divided by 1000 at runtime.
 
     config EDGE_POWER_DUTY
